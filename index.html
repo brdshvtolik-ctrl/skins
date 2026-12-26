@@ -307,6 +307,63 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-q],#fly,#c
  if(t.id=='sellall'){if(!confirm('Продать все скины?'))return;S.bal+=S.inv.reduce((s,k)=>s+parse(k).v,0);S.inv=[];save()}
  if(t.dataset.q)Q=+t.dataset.q;
  draw()});
+/* === online battle === */
+const DB='https://skins-99ac1-default-rtdb.europe-west1.firebasedatabase.app/battles';
+const esc=t=>String(t).replace(/[<>&"]/g,'');
+const pid=()=>String(tg?.initDataUnsafe?.user?.id||(S.pid=S.pid||Math.random().toString(36).slice(2,10)));
+const myName=()=>esc(tg?.initDataUnsafe?.user?.first_name||'Игрок '+pid().slice(-3));
+const say=t=>{if($('res'))$('res').textContent=t};
+async function api(path,opt){const r=await fetch(DB+path,{cache:'no-store',...opt});if(!r.ok&&r.status!=412)throw r.status;return r}
+// атомарное изменение комнаты (ETag)
+async function change(id,fn){for(let i=0;i<5;i++){const r=await api(`/${id}.json`,{headers:{'X-Firebase-ETag':'true'}}),tag=r.headers.get('ETag'),next=fn(await r.json());if(!next)return null;
+ if((await api(`/${id}.json`,{method:'PUT',headers:{'if-match':tag},body:JSON.stringify(next)})).status!=412)return next}return null}
+let lock=false;
+async function create(){const pay=cost();if(lock||busy||S.room||!pay)return;if(S.bal<pay)return say('Не хватает монет');lock=true;
+ const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5),room={n:BT.n=='2x2'?4:+BT.n,team:BT.n=='2x2',m:BT.m,sel:BT.sel,pay,t:Date.now(),status:'wait',players:[{id:pid(),name:myName()}]};
+ try{await api(`/${id}.json`,{method:'PUT',body:JSON.stringify(room)});S.bal-=pay;S.room={id,pay};save();draw()}catch(e){say('Нет связи с сервером')}lock=false}
+async function join(id){if(lock||busy||S.room)return;lock=true;
+ try{const room=await change(id,r=>{if(!r||r.status!='wait'||r.players.length>=r.n||r.players.some(p=>p.id==pid())||S.bal<r.pay)return null;
+   r.players.push({id:pid(),name:myName()});
+   if(r.players.length==r.n){r.status='go';r.rounds=r.sel.map(i=>r.players.map(()=>roll(i)));r.tie=Math.random()}return r});
+  if(room){S.bal-=room.pay;S.room={id,pay:room.pay};save();draw()}else say('Не удалось войти: комната занята или не хватает монет')}catch(e){say('Нет связи с сервером')}lock=false}
+async function leave(){if(lock||!S.room)return;lock=true;const{id,pay}=S.room;
+ try{const done=await change(id,r=>{if(!r||r.status!='wait')return null;
+   if(r.players[0].id==pid())r.status='cancel';else r.players=r.players.filter(p=>p.id!=pid());return r});
+  if(done){S.bal+=pay;delete S.room;save();draw()}}catch(e){say('Нет связи с сервером')}lock=false}
+function play(r){const me=r.players.findIndex(p=>p.id==pid()),val=k=>parse(k).v,names=r.players.map(p=>esc(p.name)),all=r.rounds.flat(),total=all.reduce((s,k)=>s+val(k),0);
+ let score=names.map((_,p)=>r.m==3?val(r.rounds.at(-1)[p]):r.rounds.reduce((s,x)=>s+val(x[p]),0));
+ if(r.team)score=[score[0]+score[1],score[2]+score[3]];
+ const best=r.m==1?Math.min(...score):Math.max(...score),tied=score.map((v,i)=>v==best?i:-1).filter(i=>i>=0),w=tied[r.tie*tied.length|0];
+ const won=r.m!=2&&w==(r.team?Math.floor(me/2):me);let msg;
+ if(r.m==2){const g=Math.floor(total/r.n);S.bal+=g;msg=`Поровну: вам ${fmt(g)} 🪙`}
+ else if(!won)msg=`Поражение. Победил: ${r.team?'команда '+(w+1):names[w]}`;
+ else if(r.team){const g=Math.floor(total/2);S.bal+=g;msg=`Победа команды! Ваша доля ${fmt(g)} 🪙`}
+ else{all.forEach(k=>S.inv.length<200?S.inv.push(k):S.bal+=val(k));msg=`Победа! Все дропы ваши: ${fmt(total)} 🪙`}
+ busy=true;delete S.room;S.battles=(S.battles||0)+1;if(won)S.wins=(S.wins||0)+1;addXp(r.sel.length*(won?20:10));save();
+ $('main').innerHTML=`<h3 id="round"></h3>${names.map((m,p)=>`<b id="s${p}">${m}: 0</b><div class="reel mini" id="p${p}"></div>`).join('')}<h3 id="res"></h3><button class="wide" id="done" hidden>Готово</button>`;
+ const sum=names.map(()=>0);let n=0;
+ const step=()=>{if(n==r.rounds.length){busy=false;say(msg);$('done').hidden=false;bal();return}
+  $('round').textContent=`Раунд ${n+1} из ${r.rounds.length}: ${C[r.sel[n]][0]}`;
+  r.rounds[n].forEach((k,p)=>reel($('p'+p),k,r.sel[n],6));paint();
+  setTimeout(()=>{r.rounds[n].forEach((k,p)=>{sum[p]+=val(k);$('s'+p).textContent=`${names[p]}: ${fmt(sum[p])} 🪙`});n++;setTimeout(step,1200)},6100)};
+ step()}
+async function poll(){if(mode!='battle'||cur!=null||busy||lock)return;
+ try{if(S.room){const id=S.room.id,r=await(await api(`/${id}.json`)).json();
+   if(busy||mode!='battle'||S.room?.id!=id)return;
+   if(r&&r.status=='go'&&r.players.some(p=>p.id==pid()))return play(r);
+   if(!r||r.status=='cancel'){S.bal+=S.room.pay;delete S.room;save();draw();return say('Комната отменена, монеты возвращены')}
+   if($('who'))$('who').textContent=`Игроки ${r.players.length}/${r.n}: ${r.players.map(p=>p.name).join(', ')}`}
+  else{const all=await(await api('.json?orderBy="$key"&limitToLast=20')).json()||{};if(!$('rooms'))return;
+   $('rooms').innerHTML=Object.entries(all).filter(([,r])=>r.status=='wait'&&Date.now()-r.t<9e5).reverse().map(([id,r])=>`<button class="wide gray" data-join="${id.replace(/\W/g,'')}">${esc(r.players[0].name)}: ${MODES[r.m][0]}, кейсов ${r.sel.length}, ${r.players.length}/${r.n}. Войти за ${fmt(r.pay)} 🪙</button>`).join('')||'<p>Пока нет открытых комнат</p>'}
+ }catch(e){say('Нет связи с сервером')}}
+const draw2=draw;draw=function(){draw2();
+ if(mode!='battle'||cur!=null)return;
+ if(S.room)$('main').innerHTML=`<h3>Ждём игроков…</h3><p id="who"></p><p>Друг: Игры → Case Battles → «Войти»</p><p id="res"></p><button class="wide gray" id="leave">Выйти и вернуть монеты</button><button class="wide gray" id="back">← Назад</button>`;
+ else{$('start').textContent=`Играть с ботами за ${fmt(cost())} 🪙`;$('res').insertAdjacentHTML('beforebegin',`<button class="wide gold" id="online" ${BT.sel.length?'':'disabled'}>Создать онлайн-баттл</button><h3>Комнаты друзей</h3><div id="rooms"></div>`)}
+ poll()};
+setInterval(poll,1500);
+document.addEventListener('click',e=>{const t=e.target.closest('[data-join],#online,#leave');if(!t||t.disabled||busy)return;
+ if(t.id=='online')create();else if(t.id=='leave')leave();else join(t.dataset.join)});
 load();
 </script>
 <script>
