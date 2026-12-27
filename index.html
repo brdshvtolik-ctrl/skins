@@ -256,7 +256,7 @@ function fight(){const pay=cost();if(busy)return;if(S.bal<pay)return $('res').te
 let PROMO={};fetch('promo.json',{cache:'no-store'}).then(r=>r.json()).then(j=>PROMO=j).catch(()=>{});
 const draw0=draw;draw=function(){draw0();
  if(mode=='battle'&&cur==null)setup();
- if(tab==0&&!mode&&cur==null)$('main').insertAdjacentHTML('afterbegin','<div class="row"><input id="code" placeholder="Промокод"><button id="promo">Активировать</button></div><p id="pm"></p>');
+ if(tab==0&&!mode&&cur==null)$('main').insertAdjacentHTML('afterbegin','<div class="row"><input id="code" placeholder="Промокод"><button id="promo">Активировать</button></div><p id="pm"></p><button class="wide gray" id="ask">Получить промокод</button>');
  paint()};
 document.addEventListener('click',e=>{const t=e.target.closest('[data-bn],[data-bm],[data-add],[data-rm],#start,#done,#promo');if(!t||t.disabled)return;const d=t.dataset;
  if(t.id=='promo'){const c=$('code').value.trim().toUpperCase(),a=PROMO[c];S.used=S.used||[];
@@ -493,6 +493,7 @@ document.addEventListener('pointerdown',e=>{const c=e.target.closest('#coin');if
  clearTimeout(saveT);saveT=setTimeout(save,500)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&saveT)save()});
 
+document.addEventListener('click',e=>{if(!e.target.closest('#ask'))return;const u='https://t.me/curms';tg?.initData?tg.openTelegramLink(u):window.open(u,'_blank')});
 load();
 </script>
 <script>
