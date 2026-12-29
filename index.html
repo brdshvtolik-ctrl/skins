@@ -2,6 +2,13 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<meta name="build" content="1798523115">
+<script>
+// yangi versiya chiqsa, o'zi yangilanadi
+(()=>{const B="1798523115";const check=()=>fetch(location.pathname+'?t='+Date.now(),{cache:'no-store',headers:{Range:'bytes=0-1500'}}).then(r=>r.ok?r.text():'').then(t=>{
+ const m=t.match(/<meta name="build" content="(\d+)">/);if(!m||m[1]==B)return;const u=new URL(location.href);
+ if(u.searchParams.get('v')==m[1])return;u.searchParams.set('v',m[1]);location.replace(u.href)}).catch(()=>{});check()})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Skin Keys</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
